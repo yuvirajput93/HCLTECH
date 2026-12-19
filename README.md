@@ -96,7 +96,7 @@ servers side by side:
 
 Restarting a server resets it to the 40 real tickets.
 
-### Deploy to AWS App Runner
+### Optional alternative: Deploy to AWS App Runner
 
 The Docker image is built for port `8080`. Push it to Amazon ECR, then create an App Runner service
 from that ECR image. Replace the account ID and region below with your AWS values; use a unique image
@@ -127,7 +127,10 @@ process memory. They disappear when the service restarts and are not shared acro
 single-instance setting is suitable only for a demo; before production or multiple instances, move
 ticket storage to a durable shared database.
 
-**Hosted demo:** `<App Runner URL>`
+**Live demo (AWS EC2):** [http://3.93.38.197:8000/](http://3.93.38.197:8000/)
+
+This demo uses HTTP and has no login; do not enter confidential data. The address may change if the EC2
+instance is stopped and restarted without an Elastic IP.
 
 **Environment variables** (all optional)
 
