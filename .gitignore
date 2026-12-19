@@ -8,3 +8,13 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Secrets
+.env
+
+# Caches and build output
+.cache/
+.pytest_cache/
+.ruff_cache/
+frontend/node_modules/
+frontend/dist/

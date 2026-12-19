@@ -1,0 +1,30 @@
+{
+  "_comment": "expected: ticket IDs that count as a correct match (any of them), or [] for 'no confident match'. strong: whether the top result should reach the Strong band.",
+  "queries": [
+    {"id": "NT-1", "subject": "Can't log in, password reset email never arrives", "description": "A customer requested a password reset an hour ago and says the email still hasn't shown up, even after checking spam.", "expected": ["T-1001", "T-1403"], "strong": true},
+    {"id": "NT-2", "subject": "Chart shows nothing for the revenue tab", "description": "The revenue tab on the main dashboard is completely empty for this customer, no bars, no error message, just white space.", "expected": ["T-1201"], "strong": true},
+    {"id": "NT-3", "subject": "Getting charged twice this month", "description": "Customer's card statement shows two charges for what should be a single monthly subscription payment.", "expected": ["T-1303"], "strong": true},
+    {"id": "NT-4", "subject": "Our data warehouse integration with Snowflake is failing", "description": "Customer set up a new integration to sync data into their Snowflake warehouse and it's failing with an unclear connection error. This is a newer integration type we haven't seen many tickets about yet.", "expected": [], "strong": false},
+
+    {"id": "P-01", "subject": "Can't sign in through Okta", "description": "After the Okta login the app just shows a white screen.", "expected": ["T-1002"], "strong": false},
+    {"id": "P-02", "subject": "Verification text never shows up", "description": "Two-step login code by text message isn't reaching my phone.", "expected": ["T-1003"], "strong": false},
+    {"id": "P-03", "subject": "Locked out of my account", "description": "I typed the wrong password a few times and now I can't get in.", "expected": ["T-1004"], "strong": false},
+    {"id": "P-04", "subject": "App keeps logging me out", "description": "I get signed out every few minutes while I'm still working.", "expected": ["T-1005"], "strong": false},
+    {"id": "P-05", "subject": "Salesforce numbers not refreshing", "description": "Opportunity data from Salesforce hasn't updated in the dashboard for days.", "expected": ["T-1101"], "strong": false},
+    {"id": "P-06", "subject": "Same accounts listed twice", "description": "After I ran the sync again, every account appears two times.", "expected": ["T-1103"], "strong": false},
+    {"id": "P-07", "subject": "Widgets pile on top of each other", "description": "On my laptop the dashboard tiles overlap and I can't read them.", "expected": ["T-1202"], "strong": false},
+    {"id": "P-08", "subject": "Invoice charges us for more users than we have", "description": "We have 18 people but the bill is for 25 seats.", "expected": ["T-1301"], "strong": false},
+    {"id": "P-09", "subject": "Can't change the card we pay with", "description": "Updating the payment method in settings gives an error.", "expected": ["T-1302"], "strong": false},
+    {"id": "P-10", "subject": "Weekly email report hasn't come for weeks", "description": "The Monday summary report email stopped showing up in our inbox.", "expected": ["T-1403"], "strong": false},
+    {"id": "P-11", "subject": "New colleague sees no dashboards", "description": "Invited a teammate, they can log in but the dashboard list is empty.", "expected": ["T-1501"], "strong": false},
+    {"id": "P-12", "subject": "Everyone who logs in with SSO is an admin", "description": "New SSO users get admin rights instead of the normal member role.", "expected": ["T-1505"], "strong": false},
+    {"id": "P-13", "subject": "Getting 429 too many requests", "description": "Our integration hits the API rate limit although traffic is normal.", "expected": ["T-1702"], "strong": false},
+    {"id": "P-14", "subject": "Old API key still works", "description": "We regenerated the key but requests with the previous key still succeed.", "expected": ["T-1705"], "strong": false},
+    {"id": "P-15", "subject": "Yearly PDF export times out", "description": "Exporting a PDF for a whole year of data fails after half a minute.", "expected": ["T-1402"], "strong": false},
+
+    {"id": "X-01", "subject": "What's the weather in Delhi", "description": "", "expected": [], "strong": false},
+    {"id": "X-02", "subject": "the a is it", "description": "", "expected": [], "strong": false},
+    {"id": "X-03", "subject": "How do I bake sourdough bread", "description": "Looking for a good recipe for the weekend.", "expected": [], "strong": false},
+    {"id": "X-04", "subject": "Can you send the slides from last week's webinar?", "description": "", "expected": [], "strong": false}
+  ]
+}
