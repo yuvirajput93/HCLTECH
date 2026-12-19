@@ -9,14 +9,14 @@ Agents can also search the history directly. When a ticket is resolved, it becom
 | Path | What it is |
 |---|---|
 | [SOLUTION_DESIGN.md](SOLUTION_DESIGN.md) | The problem restated, assumptions, architecture, trade-offs, demo script, future work |
-| `README.md` (this file) | How to run it, the test plan and demo scenarios, results, known limitations |
+| `README.md` (this file) | How to run it, test checklist, results and known limitations |
 | `src/hcltech/` | FastAPI backend (layout below) |
 | `frontend/` | React + Vite + TypeScript agent UI, built into `frontend/dist` and served by FastAPI |
 | `data/` | The provided `tickets.json` (40 historical tickets) and `new_tickets_example.json` (NT-1 … NT-4) |
-| `tests/` | pytest suite: 78 tests covering the demo scenarios and the checklist below |
+| `tests/` | pytest suite: 78 tests covering the API, ranking and edge cases |
 | `eval/` | `run_eval.py` (Recall@3, MRR, no-match accuracy, parameter sweep), `labels.json`, `bench.py` (scale), `starter_scorer.py` (the starter kit's scorer, kept as the baseline) |
 | `scripts/demo_cases.py` | 8 manual demo cases against a running server, including ties (prints PASS/FAIL and what to search in the UI) |
-| `Dockerfile` | One image with the UI, the API and the embedding model, for AWS App Runner or another container host |
+| `Dockerfile` | One image with the UI, the API and the embedding model, for container hosting |
 | `.github/workflows/ci.yml` | GitHub Actions checks for backend tests/lint and frontend lint/build |
 
 ### Backend layout
@@ -96,37 +96,6 @@ servers side by side:
 
 Restarting a server resets it to the 40 real tickets.
 
-### Optional alternative: Deploy to AWS App Runner
-
-The Docker image is built for port `8080`. Push it to Amazon ECR, then create an App Runner service
-from that ECR image. Replace the account ID and region below with your AWS values; use a unique image
-tag for each release.
-
-```bash
-AWS_REGION=ap-south-1
-AWS_ACCOUNT_ID=123456789012
-ECR_REPOSITORY=ticket-similarity
-IMAGE_TAG=release-1
-ECR_URI="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}"
-
-aws ecr create-repository --repository-name "$ECR_REPOSITORY" --region "$AWS_REGION"
-aws ecr get-login-password --region "$AWS_REGION" \
-  | docker login --username AWS --password-stdin "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-docker build -t "${ECR_REPOSITORY}:${IMAGE_TAG}" .
-docker tag "${ECR_REPOSITORY}:${IMAGE_TAG}" "${ECR_URI}:${IMAGE_TAG}"
-docker push "${ECR_URI}:${IMAGE_TAG}"
-```
-
-In the AWS console, create an **App Runner** service using the ECR image and an ECR access role.
-Configure the container port as `8080`, the HTTP health check path as `/healthz`, and set the service
-to one instance while using this in-memory demo. The app uses `hybrid` mode by default and has no
-required secrets. Set `SIMILARITY_MODE=lexical` only if you specifically want to run without embeddings.
-
-**Important persistence limitation:** tickets created or resolved through the app are stored only in
-process memory. They disappear when the service restarts and are not shared across instances. A
-single-instance setting is suitable only for a demo; before production or multiple instances, move
-ticket storage to a durable shared database.
-
 **Live demo (AWS EC2):** [http://3.93.38.197:8000/](http://3.93.38.197:8000/)
 
 This demo uses HTTP and has no login; do not enter confidential data. The address may change if the EC2
@@ -182,72 +151,15 @@ Each card also shows the score, the **matched terms** (why it matched), tags, ca
 
 "Tied" means within **0.02** when the cut falls among Strong cards. Among weak Possible hints, only exactly
 equal scores count as tied; near-equal hints go behind **Show N more** instead. The reasons for these choices
-are in SOLUTION_DESIGN §3.2. On the 40 real tickets nothing is ever tied or merged; scenario D and the
-demo cases create tied tickets on purpose.
-
----
-
-## Testing: the three demo scenarios
-
-The demo answers three questions: **what happens when a similar ticket already exists, when a new kind of
-ticket comes in that has no match, and when that new ticket is later resolved.** Scores are measured
-(hybrid / lexical-only). Every row below is an automated test in `tests/test_scenarios.py`.
-
-### Scenario A: a similar ticket already exists → show it and its fix
-
-| Step | Action | Expected result |
-|---|---|---|
-| A1 | **New ticket → Generate sample** NT-3 "Getting charged twice this month" → **Create** | Saved as `N-000x` (open). **Strong match found**. #1 **T-1303** "Charged twice for the same billing cycle" (0.64 / 0.49) with its resolution: *refunded the duplicate, idempotency keys added to retries* |
-| A2 | **Generate sample** NT-2 "Chart shows nothing for the revenue tab" | **T-1201** #1 although it says "blank", not "nothing". Hybrid lifts it from 0.42 to **0.59** |
-| A3 | Paste T-1303's own subject and description | T-1303 #1 (0.92 / 0.89), Strong |
-| A4 | **Generate sample** NT-1 "password reset email never arrives" | T-1001 #1 (0.54 / 0.58), Strong. **Talking point:** T-1001 shares the words but had a different cause (password *rejected*), so the agent must read the resolution. T-1403 (report email stopped arriving) scores ≈ 0.13 in both modes, below the Possible line (0.15), so it isn't shown |
-| A5 | **Search history** tab: `SAML login blank` | T-1002 #1 (0.34), matched terms `blank`, `login`, `saml`. Short queries land in *Possible*, not Strong. Nothing is saved |
-
-**Pass criteria:** the correct ticket is #1 with its resolution visible, in < 500 ms (measured: ~9 ms).
-
-### Scenario B: a new kind of ticket, no good match → say so honestly
-
-| Step | Action | Expected result |
-|---|---|---|
-| B1 | **Generate sample** NT-4 "Our data warehouse integration with Snowflake is failing" → **Create** | **No confident match**. T-1105 (0.27), T-1101 (0.23), T-1102 (0.17), all integration failures, shown greyed as *Possible (loosely related)* |
-| B2 | **Search** `what's the weather in Delhi` | **No confident match**, zero cards |
-| B3 | **Search** `the a is it` (only stop words) | **No confident match**, zero cards, no crash |
-
-**Pass criteria:** never present an unrelated ticket as a confident match. The starter scorer can't do this.
-Its Snowflake score (0.20) is too close to real matches (0.31) to separate them with any threshold.
-
-### Scenario C: the new ticket gets resolved → the next one finds it
-
-| Step | Action | Expected result |
-|---|---|---|
-| C1 | Open **Resolve N-000x** under the results (or the **Tickets** tab) and enter: "Snowflake network policy blocked our egress IPs; customer allow-listed them" | Status → `resolved`. The header's indexed count goes from 40 to 41 |
-| C2 | **New ticket** "Snowflake sync keeps failing with a connection error" | **Strong match found**: #1 is the ticket resolved in C1 (0.48 / 0.41), showing the fix from C1 |
-| C3 | Restart with `SIMILARITY_MODE=lexical`, repeat A1 and B1 | Same banners. The product works with AI switched off |
-
-**Pass criteria:** knowledge from a brand-new problem is reused the next time it appears.
-
-### Scenario D: many tickets tie → no answer is hidden (`tests/test_ties_and_grouping.py`)
-
-| ID | Setup | Expected result |
-|---|---|---|
-| T-1 | 10 past tickets, identical score, **same fix** | **One card**, `group_size` 10. The newest is shown; the other 9 are listed under "Fix used in 10 tickets" |
-| T-2 | 10 tied tickets, **two fixes** (7 + 3) | **Two cards** (×7 and ×3), both Strong. UI warns "2 different fixes" |
-| T-3 | 10 tied tickets, **10 different fixes**, `top_k=3` | **All 10 shown** (`tie_extended: true`), nothing hidden |
-| T-4 | 12 tied, all different | 10 shown (the cap), `more_available: 2`. Counted, never dropped silently |
-| T-5 | Clearly different scores | Exactly `top_k` cards; the rest counted in `more_available` |
-| T-6 | Cut-off rule (unit test) | Strong near-tie (≤ 0.02) extends; 0.03 gap doesn't; Possible near-tie doesn't, exact tie does; cap 10 |
-| T-7 | Same fix reworded + a different fix (pre-authorisation hold), both modes | Reworded pair groups (×2); the different fix stays separate |
-| T-8 | NT-1 … NT-4 on the real data, both modes | Nothing merged (the 40 real fixes are all different); no tie extension |
-| T-9 | Create "charged twice", resolve it with T-1303's fix reworded, search again | One card ×2: the new ticket and T-1303 together |
-
-**Pass criteria:** when the score can't separate tickets, the agent still sees every distinct fix.
+are in SOLUTION_DESIGN §3.2. On the 40 real tickets nothing is ever tied or merged; the manual demo cases
+create tied tickets on purpose.
 
 ---
 
 ## Manual demo cases (`scripts/demo_cases.py`)
 
-These are the same checks as above, run by hand against a live server, so you can watch them in the UI too.
-Start a server (any port), then in a second terminal:
+These cases run against a live server so you can watch the results in the UI. Start a server (any port),
+then in a second terminal:
 
 ```powershell
 uv run python scripts/demo_cases.py                          # server on http://127.0.0.1:8000
@@ -331,7 +243,7 @@ grouping switched off: it's laptop noise. The grouping step itself takes ~2 ms. 
 
 | ID | Case | Expected |
 |---|---|---|
-| R-1 | NT-1 … NT-4, both modes | As in scenarios A and B |
+| R-1 | NT-1 … NT-4, both modes | Expected rankings and no-match behavior |
 | R-2 | Paraphrases (`eval/labels.json`) | Hybrid Recall@3 = 1.00 (≥ 0.8 required) |
 | R-3 | Exact technical words ("429 errors from API" → T-1702; "SAML" → T-1002) | Correct ticket #1 |
 | R-4 | Same text, different casing or punctuation | Identical results |
@@ -369,7 +281,7 @@ grouping switched off: it's laptop noise. The grouping step itself takes ~2 ms. 
 | O-2 | Embedding model fails to load | Falls back to lexical; `/healthz` shows `requested_mode: hybrid`, `mode: lexical` |
 | O-3 | 50k tickets | p95 ~50 ms (see Results) |
 | O-4 | Concurrent requests | Covered by C-7 |
-| O-5 | App Runner cold start | Model baked into the image at build time; no download |
+| O-5 | First hybrid startup | Embedding model downloads and is cached for later starts |
 | O-6 | Secrets | `.env` is git-ignored and Docker-ignored; no keys are needed at all |
 
 ---
@@ -381,7 +293,7 @@ grouping switched off: it's laptop noise. The grouping step itself takes ~2 ms. 
   several seconds at 50k. At that size: append the embedding immediately, rebuild TF-IDF in the background (§7 of the design).
 - **Misspellings** aren't matched (E-6). Character n-grams or a spell-corrector would fix this.
 - **Short queries** (2–3 words) rank correctly but rarely reach Strong, because there's less text to match.
-- **Similar words ≠ same root cause** (scenario A4): the agent still has to read the resolution.
+- **Similar words ≠ same root cause** (NT-1): the agent still has to read the resolution.
 - No live helpdesk integration, agent login, PII redaction, multilingual support or per-customer isolation.
 - **Grouping threshold** is calibrated on 40 fixes plus a few rewordings. T-1104 and T-1401 score 0.80 because
   they share a root cause ("applied the same buffer fix") but are kept apart at 0.85. That's deliberate: a
